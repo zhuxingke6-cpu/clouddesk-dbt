@@ -1,0 +1,23 @@
+name: 'clouddesk'
+version: '1.0.0'
+
+profile: 'clouddesk'
+
+model-paths: ["models"]
+test-paths: ["tests"]
+snapshot-paths: ["snapshots"]
+
+clean-targets:
+  - "target"
+  - "dbt_packages"
+
+# Layer materializations. Marts are tables so BI queries hit stored results;
+# staging and intermediate stay as views.
+models:
+  clouddesk:
+    staging:
+      +materialized: view
+    intermediate:
+      +materialized: view
+    marts:
+      +materialized: table

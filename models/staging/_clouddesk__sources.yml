@@ -1,0 +1,15 @@
+version: 2
+
+sources:
+  - name: clouddesk_raw
+    description: "Raw CloudDesk tables, loaded as-is from the four provided CSV files."
+    schema: clouddesk_raw
+    tables:
+      - name: accounts
+        description: "One row per customer account."
+      - name: subscriptions
+        description: "One row per subscription. updated_at moves when the row changes."
+      - name: users
+        description: "One row per user login."
+      - name: tickets
+        description: "One row per support ticket."

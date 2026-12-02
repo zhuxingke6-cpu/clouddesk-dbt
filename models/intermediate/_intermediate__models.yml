@@ -1,0 +1,21 @@
+version: 2
+
+models:
+  - name: int_account_subscriptions
+    description: "Subscriptions rolled up to one row per account: counts, active MRR, seats and top active plan."
+    columns:
+      - name: account_id
+        description: "One row per account that has at least one subscription."
+      - name: active_mrr
+        description: "Sum of known MRR on active subscriptions. Placeholder MRR is excluded."
+      - name: active_subscriptions_missing_mrr
+        description: "Active subscriptions whose MRR is the 99999 placeholder, so active_mrr is understated by these."
+
+  - name: int_account_users
+    description: "Users rolled up to one row per account: user, admin and never-logged-in counts."
+
+  - name: int_tickets_enriched
+    description: "Tickets with open flag, priority rank, opened date/month and resolution hours."
+    columns:
+      - name: resolution_hours
+        description: "Hours from opened_at to closed_at for closed or resolved tickets. Null while open."

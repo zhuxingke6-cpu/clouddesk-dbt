@@ -1,0 +1,49 @@
+version: 2
+
+models:
+  - name: fct_tickets
+    description: "Ticket fact. Grain: one row per support ticket. Measure: resolution_hours."
+    columns:
+      - name: ticket_id
+        description: "Primary key."
+        data_tests:
+          # The fact's grain is one row per ticket. A duplicate doubles that
+          # ticket in every ticket count and in average resolution time.
+          - unique
+          - not_null
+      - name: account_id
+        description: "Foreign key to dim_account."
+        data_tests:
+          # BI joins fct_tickets to dim_account to slice tickets by industry,
+          # region or plan. A ticket with no matching account drops out of
+          # those joins, so segment totals stop adding up to the overall count.
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_account')
+                field: account_id
+      - name: resolution_hours
+        description: "Hours from opened_at to closed_at. Null while the ticket is open."
+      - name: is_open
+        description: "True when status is open."
+
+  - name: dim_account
+    description: "Account dimension. Grain: one row per account, with subscription and user roll-ups."
+    columns:
+      - name: account_id
+        description: "Primary key."
+        data_tests:
+          # The most fragile join in the project: 24 accounts have several
+          # subscriptions. If stg_subscriptions were joined here directly
+          # instead of the per-account int model, those accounts would repeat
+          # and their users and MRR would be counted once per subscription.
+          - unique
+          - not_null
+      - name: industry
+        description: "'Unknown' where the source is empty."
+      - name: is_paying_customer
+        description: "True when the account has at least one active subscription."
+      - name: active_mrr
+        description: "Known MRR on active subscriptions. See active_subscriptions_missing_mrr."
+      - name: active_subscriptions_missing_mrr
+        description: "Active subscriptions with placeholder MRR. When above 0, active_mrr is understated."

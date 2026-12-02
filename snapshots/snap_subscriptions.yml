@@ -1,0 +1,18 @@
+version: 2
+
+snapshots:
+  - name: snap_subscriptions
+    relation: ref('stg_subscriptions')
+    description: >
+      SCD Type 2 history of subscriptions (plan, seats, mrr, status).
+      Timestamp strategy: a new version is written whenever updated_at moves
+      forward. updated_at is filled on every row, and dbt_valid_from then
+      records when the change happened in the source, not when dbt ran.
+      Built from stg_subscriptions so casing noise and the 99999 MRR
+      placeholder are already cleaned. No model reads from the snapshot, so
+      dbt run and dbt test work on a fresh dataset; run dbt snapshot after
+      dbt run, or use dbt build.
+    config:
+      unique_key: subscription_id
+      strategy: timestamp
+      updated_at: updated_at

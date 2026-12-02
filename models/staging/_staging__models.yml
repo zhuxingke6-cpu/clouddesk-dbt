@@ -1,0 +1,141 @@
+version: 2
+
+# Each test has a comment: why it matters for this data, and what breaks
+# downstream if it fails.
+
+models:
+  - name: stg_accounts
+    description: "One row per account. Text trimmed, region upper-cased, types cast."
+    columns:
+      - name: account_id
+        description: "Primary key."
+        data_tests:
+          # dim_account is one row per account_id. A repeated id gives one
+          # company two rows, so a BI join from fct_tickets to dim_account
+          # counts that company's tickets twice.
+          - unique
+          - not_null
+      - name: industry
+        description: "Null for 4 of 60 accounts. Shown as 'Unknown' in dim_account."
+      - name: region
+        description: "Sales region. 'NA' means North America, not a missing value."
+        data_tests:
+          # 17 of 60 accounts are 'NA'. A loader that reads 'NA' as missing
+          # (pandas does by default) would turn them into nulls, and every
+          # region report on dim_account would lose North America with no
+          # error. accepted_values skips nulls, so not_null is needed as well.
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["NA", "EMEA", "APAC", "LATAM"]
+
+  - name: stg_subscriptions
+    description: "One row per subscription. Status lower-cased; placeholder MRR (99999) set to null."
+    columns:
+      - name: subscription_id
+        description: "Primary key and the snapshot's unique_key."
+        data_tests:
+          # unique_key of snap_subscriptions. A duplicate id makes the next
+          # snapshot MERGE fail on BigQuery ("must match at most one source
+          # row"). A
+          # null id never matches its earlier version, so every run would
+          # insert it again as a new current row.
+          - unique
+          - not_null
+      - name: account_id
+        description: "Foreign key to stg_accounts."
+        data_tests:
+          # dim_account starts from accounts and left-joins subscriptions. A
+          # subscription whose account is missing is dropped there, so its
+          # MRR vanishes from every account-level revenue total.
+          - relationships:
+              arguments:
+                to: ref('stg_accounts')
+                field: account_id
+      - name: plan
+        description: "Starter, Team, Business or Enterprise."
+        data_tests:
+          # top_active_plan ranks these four plans. An unknown plan gets no
+          # rank, so an account whose only active subscription is on it shows
+          # top_active_plan = null in dim_account.
+          - accepted_values:
+              arguments:
+                values: ["Starter", "Team", "Business", "Enterprise"]
+      - name: mrr
+        description: "Monthly recurring revenue. Null where the source holds the 99999 placeholder."
+      - name: status
+        description: "active or churned."
+        data_tests:
+          # int_account_subscriptions counts status = 'active' as paying. The
+          # source already mixes 'active' and 'Active' (20 rows). A value the
+          # cleanup does not cover (for example 'paused') would silently drop
+          # that subscription from dim_account.active_mrr.
+          - accepted_values:
+              arguments:
+                values: ["active", "churned"]
+      - name: updated_at
+        description: "Last change time in the source. Drives the snapshot."
+        data_tests:
+          # The snapshot's timestamp strategy compares updated_at. A null value
+          # gives that row a null dbt_valid_from and later changes to it are
+          # never detected, so its plan and MRR history silently stops.
+          - not_null
+
+  - name: stg_users
+    description: "One row per user. Email and role lower-cased."
+    columns:
+      - name: user_id
+        description: "Primary key."
+      - name: email
+        description: "Login email."
+        data_tests:
+          # Email is the login identity. A second row for the same person is
+          # counted twice in dim_account.user_count and admin_count. Users 1
+          # and 301 share the 'user1' prefix but not the domain, so they are
+          # different logins and the test passes.
+          - unique
+      - name: role
+        description: "admin, member or viewer."
+        data_tests:
+          # The source has 'admin' 75 times and 'Admin' 74 times.
+          # dim_account.admin_count counts role = 'admin', so a casing the
+          # cleanup misses would cut admin counts roughly in half.
+          - accepted_values:
+              arguments:
+                values: ["admin", "member", "viewer"]
+      - name: last_login_date
+        description: "Null for the 56 users who never logged in."
+
+  - name: stg_tickets
+    description: "One row per ticket. Priority and status lower-cased."
+    columns:
+      - name: ticket_id
+        description: "Primary key."
+      - name: opened_at
+        description: "When the ticket was opened."
+        data_tests:
+          # resolution_hours and opened_month both start from opened_at. A null
+          # removes the ticket from monthly volume and from average resolution
+          # time in fct_tickets.
+          - not_null
+      - name: closed_at
+        description: "Null while the ticket is open (170 of 600 tickets). Not a defect."
+      - name: priority
+        description: "low, medium, high or urgent."
+        data_tests:
+          # The source has five spellings (Low, Medium, High, high, URGENT). One
+          # that escapes the cleanup splits a priority into two groups in
+          # fct_tickets (123 'High' vs 119 'high') and gets a null
+          # priority_rank, so it sorts last in priority reports.
+          - accepted_values:
+              arguments:
+                values: ["low", "medium", "high", "urgent"]
+      - name: status
+        description: "open, closed or resolved."
+        data_tests:
+          # is_open and resolution_hours both key off status. An unexpected
+          # value (for example 'pending') is neither open nor resolved, so the
+          # ticket gets no resolution time and drops out of the average.
+          - accepted_values:
+              arguments:
+                values: ["open", "closed", "resolved"]

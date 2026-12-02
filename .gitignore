@@ -1,0 +1,9 @@
+target/
+dbt_packages/
+logs/
+.user.yml
+
+# local test files and credentials never go in the repo
+*.duckdb
+profiles.yml
+*.json
